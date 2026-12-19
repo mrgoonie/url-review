@@ -8,7 +8,7 @@ import axios from "axios";
 
 import { env } from "@/env";
 
-import { getTwitterReplies, repliesToHtml, type TwitterReply } from "./get-twitter-replies";
+import { getTwitterReplies, hasTwitterRepliesKey, repliesToHtml, type TwitterReply } from "./get-twitter-replies";
 
 /** FxTwitter article (X long-form content) with DraftJS blocks */
 export interface TwitterArticle {
@@ -351,7 +351,7 @@ async function fetchWithTwitter135(tweetId: string, debug?: boolean): Promise<Tw
 interface TwitterFetchOptions {
   debug?: boolean;
   timeout?: number;
-  /** Fetch replies using TwitterAPI.io (requires TWITTER_API_IO_KEY) */
+  /** Fetch replies when an X replies key is configured */
   includeReplies?: boolean;
   /** Max replies to fetch (default: 20) */
   repliesLimit?: number;
@@ -387,7 +387,7 @@ export async function getTwitterContent(
       if (debug) console.log(`get-twitter-content.ts > Successfully fetched with ${method.name}`);
 
       // Fetch replies if requested and API key is available
-      if (options?.includeReplies && env.TWITTER_API_IO_KEY && tweetId) {
+      if (options?.includeReplies && hasTwitterRepliesKey() && tweetId) {
         try {
           const result = await getTwitterReplies(tweetId, {
             limit: options.repliesLimit,
