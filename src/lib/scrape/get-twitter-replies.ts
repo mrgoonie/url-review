@@ -1,11 +1,22 @@
 /**
  * Twitter/X Replies Fetcher
- * Uses TwitterAPI.io to fetch replies/comments for a tweet
+ * Optional server-side lookup for replies to a tweet
  */
 
 import axios from "axios";
 
 import { env } from "@/env";
+
+function replyCredentials() {
+  const key = env.BLIPBIRD_API_KEY?.trim();
+  return key
+    ? { origin: "https://api.blipbird.com", key }
+    : { origin: "https://api.twitterapi.io", key: env.TWITTER_API_IO_KEY?.trim() };
+}
+
+export function hasTwitterRepliesKey(): boolean {
+  return Boolean(replyCredentials().key);
+}
 
 export interface TwitterReply {
   id: string;
@@ -42,17 +53,17 @@ interface FetchRepliesResult {
 }
 
 /**
- * Fetch replies for a tweet using TwitterAPI.io
+ * Fetch replies for a tweet using the configured X data key
  */
 export async function getTwitterReplies(
   tweetId: string,
   options?: FetchRepliesOptions
 ): Promise<FetchRepliesResult> {
   const debug = options?.debug ?? false;
-  const apiKey = env.TWITTER_API_IO_KEY;
+  const { origin, key: apiKey } = replyCredentials();
 
   if (!apiKey) {
-    throw new Error("TWITTER_API_IO_KEY not configured");
+    throw new Error("BLIPBIRD_API_KEY or TWITTER_API_IO_KEY required for replies");
   }
 
   if (debug) console.log(`get-twitter-replies.ts > Fetching replies for tweet ${tweetId}`);
@@ -60,14 +71,18 @@ export async function getTwitterReplies(
   const params: Record<string, string> = { tweetId };
   if (options?.cursor) params.cursor = options.cursor;
 
-  const response = await axios.get("https://api.twitterapi.io/twitter/tweet/replies", {
+  const response = await axios.get(`${origin}/twitter/tweet/replies`, {
     params,
     headers: { "X-API-Key": apiKey },
     timeout: 15000,
+    maxRedirects: 0,
   });
 
   const data = response.data;
-  const tweets = data?.tweets || [];
+  if (data?.status === "error" || data?.error || !Array.isArray(data?.tweets)) {
+    throw new Error("Invalid X replies response");
+  }
+  const tweets = data.tweets;
 
   const replies: TwitterReply[] = tweets.map((tweet: any) => ({
     id: tweet.id,
@@ -91,7 +106,8 @@ export async function getTwitterReplies(
   const limit = options?.limit;
   const limitedReplies = limit ? replies.slice(0, limit) : replies;
 
-  const nextCursor = data?.next_cursor || null;
+  const nextCursor =
+    data.has_next_page === false || data.next_cursor === options?.cursor ? null : data.next_cursor || null;
 
   if (debug) console.log(`get-twitter-replies.ts > Fetched ${limitedReplies.length} replies`);
 
